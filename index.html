@@ -1,0 +1,97 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#0b6e7a"><title>Money Tracker</title>
+<meta name="claude:search" content="A personal money tracker. Record monthly income, spending, savings, subscriptions and stock trades. Shows each month as a bar split into spent, saved, invested and left over.">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef3f4;--card:#fff;--ink:#12313a;--mut:#587078;--line:#d3dfe2;--acc:#0b6e7a;--on:#fff;--spent:#d1603d;--sav:#c99a1c;--inv:#6b5bb5;--left:#2e8b63;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e2127;--card:#153039;--ink:#e6f0f2;--mut:#93aeb5;--line:#294750;--acc:#55c2cc;--on:#06242a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e2127;--card:#153039;--ink:#e6f0f2;--mut:#93aeb5;--line:#294750;--acc:#55c2cc;--on:#06242a;color-scheme:dark}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Sora,system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}h1{font-size:20px;margin:0 0 12px}h2{font-size:15px;margin:24px 0 8px}
+nav{display:flex;gap:4px;overflow-x:auto;margin-bottom:16px}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 10px}
+button{cursor:pointer}nav button[aria-current=true],.go{background:var(--acc);color:var(--on);border-color:var(--acc)}
+.big{font-size:36px;font-weight:600;font-variant-numeric:tabular-nums}.mut{color:var(--mut);font-size:13px}
+.bar{display:flex;height:22px;border-radius:4px;overflow:hidden;background:var(--line);margin:8px 0}
+.row{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px}
+.f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.f>label:last-child:nth-child(odd){grid-column:1/-1}
+label{font-size:13px;color:var(--mut);display:flex;flex-direction:column;justify-content:flex-end;gap:4px}
+label input,label select{width:100%;min-width:0;height:44px;color:var(--ink)}label input{-webkit-appearance:none;appearance:none}
+p:has(>button){display:flex;gap:12px}p>button{flex:1 1 0}
+.row>button[data-go],button[data-edit],button[data-del]{min-width:44px;height:44px}
+.big{font-size:42px}button,input,select{min-height:44px}
+.ch{display:flex;gap:8px;align-items:flex-end;height:140px}.ch>button{flex:1;border:0;background:none;padding:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.ch div{display:flex;gap:3px;align-items:flex-end;height:110px}.ch i{width:12px;border-radius:3px 3px 0 0}
+@media(max-width:600px){nav{position:fixed;left:0;right:0;bottom:0;margin:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line);z-index:2}nav button{flex:1 0 auto;font-size:12px;padding:8px 4px}main{padding-bottom:90px}}
+textarea{width:100%;height:140px;font:12px monospace;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px}
+</style></head><body><main><h1>Money Tracker</h1><nav id="nav"></nav><div id="view"></div><p class="mut" id="msg" role="status"></p></main>
+<script>
+const KEY='money-v1',$=s=>document.querySelector(s);
+let S={m:{},subs:[],tr:[],dv:[],px:{},fx:1.7,x2:1};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.m)S=s}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){$('#msg').textContent='Could not save on this device. Changes will be lost when you close the page.'}};
+const n=v=>+v||0,fmt=v=>v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const name=k=>new Date(k+'-15').toLocaleString('en-US',{month:'long',year:'numeric'});
+const shift=(k,d)=>{let [y,m]=k.split('-').map(Number),t=y*12+m-1+d;return Math.floor(t/12)+'-'+String(t%12+1).padStart(2,'0')};
+const now=new Date();let cur=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'),tab='Month',ed=null,open=false;
+const sw=()=>`<div class="row"><button data-go="-1" aria-label="Previous month">‹</button><b>${name(cur)}</b><button data-go="1" aria-label="Next month">›</button></div>`;
+const ico=(l,i)=>`<button data-edit="${l}:${i}" aria-label="Edit">✎</button> ${del(l,i)}`;
+const editing=l=>ed&&ed.startsWith(l+':')?S[l][+ed.split(':')[1]]:null;
+const opts=(a,v)=>a.map(o=>`<option${o==v?' selected':''}>${o}</option>`).join('');
+function chart(){const ks=Object.keys(S.m).sort().filter(k=>n(S.m[k].inc)||calc(k).spent).slice(-6),d=ks.map(k=>[k,calc(k)]),mx=Math.max(1,...d.map(([k,c])=>Math.max(c.inc,n(c.spent))));
+return `<h2>Income and spending</h2><p class="mut"><i class="dot" style="background:var(--acc)"></i>Income <i class="dot" style="background:var(--spent)"></i>Spending. Tap a month to open it.</p><div class="ch">${d.map(([k,c])=>`<button data-month="${k}" aria-label="${name(k)}: income ${fmt(c.inc)}, spending ${fmt(n(c.spent))}"><div><i style="height:${c.inc/mx*100}%;background:var(--acc)"></i><i style="height:${Math.max(n(c.spent),0)/mx*100}%;background:var(--spent)"></i></div><span class="mut">${name(k).slice(0,3)}</span></button>`).join('')}</div>`}
+const bal=k=>{const b=(S.m[k]||{}).b;return b&&b.some(x=>x!=='')?b.reduce((a,x)=>a+n(x),0):null};
+function calc(k){const m=S.m[k]||{},inv=S.tr.filter(t=>t.side=='Buy'&&t.d.startsWith(k)).reduce((a,t)=>a+t.q*t.p*t.fx,0);
+let spent=m.spent===''||m.spent==null?null:n(m.spent),a=bal(shift(k,-1)),b=bal(k);
+if(spent===null&&a!==null&&b!==null&&m.inc)spent=a+n(m.inc)-inv-n(m.sav)-b;
+return{inc:n(m.inc),spent,sav:n(m.sav),int:n(m.int),inv,est:m.est,left:n(m.inc)-n(spent)-n(m.sav)-inv}}
+const field=(l,id,v,type='number')=>`<label>${l}<input id="${id}" type="${type}" step="any" value="${esc(v??'')}"></label>`;
+const row=(a,b)=>`<div class="row"><span>${a}</span><span>${b}</span></div>`;
+const del=(list,i)=>`<button data-del="${list}:${i}" aria-label="Delete">✕</button>`;
+function holdings(){const h={};[...S.tr].sort((a,b)=>a.d.localeCompare(b.d)).forEach(t=>{const x=h[t.t]??={q:0,c:0,r:0};if(t.side=='Buy'){x.q+=t.q;x.c+=t.q*t.p}else{const avg=x.q?x.c/x.q:0;x.r+=(t.p-avg)*t.q;x.q-=t.q;x.c-=avg*t.q}});return h}
+const views={
+Month(){const c=calc(cur),m=S.m[cur]||{},parts=[['Spent',Math.max(n(c.spent),0),'spent'],['Added to savings',c.sav,'sav'],['Invested',c.inv,'inv'],['Left over',Math.max(c.left,0),'left']],tot=parts.reduce((a,p)=>a+p[1],0)||1;
+const keys=Object.keys(S.m).filter(k=>k.startsWith(cur.slice(0,4))),y=keys.map(calc),sum=f=>y.reduce((a,x)=>a+n(x[f]),0);
+return `${sw()}
+<p class="mut">Left over (AZN)</p><div class="big">${c.inc?fmt(c.left):'No income yet'}</div>
+<div class="bar">${parts.map(p=>`<i style="width:${p[1]/tot*100}%;background:var(--${p[2]})"></i>`).join('')}</div>
+${row('Income',fmt(c.inc))}${parts.map(p=>row(`<i class="dot" style="background:var(--${p[2]})"></i>${p[0]}`,p[0]=='Spent'&&c.spent===null?'not known yet':fmt(p[1]))).join('')}
+${c.est?'<p class="mut">Spending for this month includes an estimate.</p>':''}
+${open?`<h2>Update ${name(cur)}</h2><div class="f">${field('Income','inc',m.inc)}${field('Spent (blank = from balances)','spent',m.spent)}${field('Added to savings','sav',m.sav)}${field('Interest received','int',m.int)}</div><p><button class="go" data-act="month">Save month</button> <button data-act="close">Cancel</button></p>`:'<p><button class="go" data-act="open">Update month</button></p>'}
+${chart()}
+<h2>${cur.slice(0,4)} so far</h2>${row('Income',fmt(sum('inc')))}${row('Spent',fmt(sum('spent')))}${row('Invested',fmt(sum('inv')))}${row('Emergency savings added, with interest',fmt(sum('sav')+sum('int')))}`},
+Balances(){const b=(S.m[cur]||{}).b||[];return `${sw()}<h2>End of month balances</h2><p class="mut">Leave out emergency savings and stocks.</p><div class="f">${['ABB account','Main card','Salary card','Cash'].map((l,i)=>field(l,'b'+i,b[i])).join('')}</div><p><button class="go" data-act="bal">Save balances</button></p>${row('Total',bal(cur)===null?'not entered':fmt(bal(cur)))}`},
+Subscriptions(){const x=editing('subs'),per=s=>s.f=='Yearly'?s.p/12:s.p,t=S.subs.reduce((a,s)=>a+per(s),0);
+return `<p class="mut">Fixed cost per month (AZN)</p><div class="big">${fmt(t)}</div><p class="mut">${fmt(t*12)} per year</p>${S.subs.map((s,i)=>row(esc(s.n),`${fmt(s.p)} ${s.f=='Yearly'?'a year':'a month'} ${ico('subs',i)}`)).join('')||'<p>Add your first subscription below.</p>'}
+<h2>${x?'Edit':'Add a'} subscription</h2><div class="f">${field('Name','sn',x?.n,'text')}${field('Price (AZN)','sp',x?.p)}<label>Billed<select id="sf">${opts(['Monthly','Yearly'],x?.f)}</select></label></div><p><button class="go" data-act="sub">${x?'Save changes':'Add subscription'}</button>${x?' <button data-act="close">Cancel</button>':''}</p>`},
+Stocks(){const h=holdings(),x=editing('tr'),y=editing('dv'),z=x||y;return `<h2>Holdings (USD)</h2>${Object.entries(h).map(([t,x])=>{const px=S.px[t];return row(`<b>${esc(t)}</b><br><span class="mut">${+x.q.toFixed(4)} shares, cost ${fmt(x.c)}<br>sold profit ${fmt(x.r)}${px?', unrealised '+fmt(x.q*px-x.c):''}</span>`,`<input data-px="${esc(t)}" type="number" step="any" value="${px??''}" placeholder="Price now" aria-label="Price now for ${esc(t)}" style="width:110px">`)}).join('')||'<p>No trades yet.</p>'}
+<h2>${z?'Edit entry':'Add a trade or dividend'}</h2><div class="f"><label>Type<select id="side">${opts(['Buy','Sell','Dividend'],y?'Dividend':x?.side)}</select></label>${field('Date','d',z?.d??new Date().toISOString().slice(0,10),'date')}${field('Ticker','t',z?.t,'text')}${field('Shares','q',x?.q)}${field('Price, or dividend amount (USD)','p',x?x.p:y?.a)}${field('AZN per USD','fx',x?.fx??S.fx)}</div><p><button class="go" data-act="trade">${z?'Save changes':'Add entry'}</button>${z?' <button data-act="close">Cancel</button>':''}</p>
+<h2>History</h2>${S.tr.map((t,i)=>row(`${t.d} ${t.side} ${esc(t.t)}`,`${t.q} × ${fmt(t.p)} ${ico('tr',i)}`)).join('')}${S.dv.map((t,i)=>row(`${t.d} Dividend ${esc(t.t)}`,`${fmt(t.a)} ${ico('dv',i)}`)).join('')}`}};
+views.Transfer=()=>`<h2>Send data from this device</h2><p class="mut">Copy this code and send it to your other device.</p><textarea id="out" readonly aria-label="Your data code">${esc(JSON.stringify(S))}</textarea><p><button class="go" data-act="copy">Copy code</button></p>
+<h2>Load data onto this device</h2><p class="mut">Paste a code from your other device. It replaces everything here.</p><textarea id="in" aria-label="Paste code here"></textarea><p><button data-act="load">Replace my data</button></p>`;
+function draw(){$('#nav').innerHTML=Object.keys(views).map(k=>`<button data-tab="${k}" aria-current="${k==tab}">${k}</button>`).join('');$('#view').innerHTML=views[tab]()}
+const val=id=>$('#'+id).value.trim(),say=t=>$('#msg').textContent=t;
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;say('');
+if(d.tab){tab=d.tab;ed=null;open=false}else if(d.go)cur=shift(cur,+d.go);else if(d.month){cur=d.month;scrollTo(0,0)}
+else if(d.edit){ed=d.edit;draw();$('#view input').focus();return}else if(d.act=='open')open=true;else if(d.act=='close'){open=false;ed=null}
+else if(d.del){if(!d.sure){d.sure=1;b.textContent='Delete?';return}const[l,i]=d.del.split(':');S[l].splice(+i,1);ed=null;save()}
+else if(d.act=='copy'){const t=$('#out');t.select();const ok=()=>say('Code copied.'),no=()=>say('Could not copy. Press and hold the code, then choose Copy.');try{navigator.clipboard.writeText(t.value).then(ok,no)}catch(e){document.execCommand('copy')?ok():no()}return}
+else if(d.act=='load'){let x;try{x=JSON.parse(val('in'))}catch(e){}
+if(!x||!x.m||![x.subs,x.tr,x.dv].every(Array.isArray))return say('That code is incomplete or wrong. Copy the whole code and try again.');
+if(!d.sure){d.sure=1;b.textContent='Tap again to replace';return}S=x;save();draw();say('Data loaded.');return}
+else if(d.act=='month'){const m=S.m[cur]??={};if(val('spent')!==String(m.spent??''))delete m.est;['inc','spent','sav','int'].forEach(k=>m[k]=val(k));save();open=false;say('Month saved.')}
+else if(d.act=='bal'){(S.m[cur]??={}).b=[0,1,2,3].map(i=>val('b'+i));save();say('Balances saved.')}
+else if(d.act=='sub'){if(!val('sn')||!(n(val('sp'))>0))return say('Enter a name and a price above zero.');const o={n:val('sn'),p:n(val('sp')),f:val('sf')};if(editing('subs'))S.subs[+ed.split(':')[1]]=o;else S.subs.push(o);ed=null;save()}
+else if(d.act=='trade'){const side=val('side'),t=val('t').toUpperCase(),q=n(val('q')),p=n(val('p')),dt=val('d'),fx=n(val('fx'));
+if(!t||!dt||!(p>0)||!(fx>0)||(side!='Dividend'&&!(q>0)))return say('Fill in date, ticker, shares, price and rate.');
+const old=ed&&ed.split(':'),keep={tr:[...S.tr],dv:[...S.dv]};if(old)S[old[0]].splice(+old[1],1);
+if(side=='Sell'&&q>(holdings()[t]?.q||0)+1e-9){Object.assign(S,keep);return say('You do not hold that many shares of '+t+'.')}
+ed=null;
+S.fx=fx;side=='Dividend'?S.dv.push({d:dt,t,a:p}):S.tr.push({d:dt,t,side,q,p,fx});save()}
+draw()});
+document.addEventListener('change',e=>{const t=e.target.dataset.px;if(t){S.px[t]=n(e.target.value);save();draw()}});
+draw();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
