@@ -30,7 +30,12 @@ button{transition:background-color .2s,color .2s,transform .1s}button:active{tra
 @media(prefers-reduced-motion:no-preference){
 .in{animation:in .5s ease-out}.in .bar{animation:wide 1s ease-out}.in .ch i{animation:up 1s ease-out;transform-origin:bottom}
 @keyframes in{from{opacity:0;transform:translateY(28px)}}@keyframes wide{from{clip-path:inset(0 100% 0 0)}}@keyframes up{from{transform:scaleY(0)}}}
-</style></head><body><main><h1>Money Tracker <small class="mut">version 2</small></h1><nav id="nav"></nav><div id="view"></div><p class="mut" id="msg" role="status"></p></main>
+@media(max-width:500px){body{font-size:16px}main{padding:12px 16px calc(96px + env(safe-area-inset-bottom,0px))}
+h1{margin-bottom:8px}h2{margin:16px 0 6px}.big{font-size:clamp(40px,12vw,52px);line-height:1.2;text-align:center}
+.big,#view>.mut{text-align:center}.bar{height:26px;border-radius:8px}.row{padding:7px 0}
+.ch{height:clamp(140px,21vh,210px)}.ch div{height:calc(100% - 28px)}.ch i{width:16px}
+p>button{min-height:52px}nav button{min-height:52px;font-size:12px;letter-spacing:-.2px}}
+</style></head><body><main><h1>Money Tracker <small class="mut">version 3</small></h1><nav id="nav"></nav><div id="view"></div><p class="mut" id="msg" role="status"></p></main>
 <script>
 const KEY='money-v1',$=s=>document.querySelector(s);
 let S={m:{},subs:[],tr:[],dv:[],px:{},fx:1.7,x2:1};
