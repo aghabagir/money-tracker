@@ -28,9 +28,9 @@ p:has(>button){display:flex;gap:12px}p>button{flex:1 1 0}
 textarea{width:100%;height:140px;font:12px monospace;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px}
 button{transition:background-color .2s,color .2s,transform .1s}button:active{transform:scale(.96)}
 @media(prefers-reduced-motion:no-preference){
-.in{animation:in .3s ease-out}.in .bar{animation:wide .6s ease-out}.in .ch i{animation:up .6s ease-out;transform-origin:bottom}
-@keyframes in{from{opacity:0;transform:translateY(8px)}}@keyframes wide{from{clip-path:inset(0 100% 0 0)}}@keyframes up{from{transform:scaleY(0)}}}
-</style></head><body><main><h1>Money Tracker</h1><nav id="nav"></nav><div id="view"></div><p class="mut" id="msg" role="status"></p></main>
+.in{animation:in .5s ease-out}.in .bar{animation:wide 1s ease-out}.in .ch i{animation:up 1s ease-out;transform-origin:bottom}
+@keyframes in{from{opacity:0;transform:translateY(28px)}}@keyframes wide{from{clip-path:inset(0 100% 0 0)}}@keyframes up{from{transform:scaleY(0)}}}
+</style></head><body><main><h1>Money Tracker <small class="mut">version 2</small></h1><nav id="nav"></nav><div id="view"></div><p class="mut" id="msg" role="status"></p></main>
 <script>
 const KEY='money-v1',$=s=>document.querySelector(s);
 let S={m:{},subs:[],tr:[],dv:[],px:{},fx:1.7,x2:1};
